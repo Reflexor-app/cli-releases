@@ -18,7 +18,7 @@ Use the latest release for your platform:
 
 - [Windows x64 setup](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-windows-x64-setup.exe)
 - [Ubuntu/Debian Linux x64](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.deb)
-- [Other Linux x64 archive](https://github.com/Reflexor-app/cli-releases/latest/download/reflexor-cli-linux-x64.tar.gz)
+- [Other Linux x64 archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.tar.gz)
 - [macOS Apple Silicon package](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-arm64.pkg)
 
 Every release also includes `SHA256SUMS` and `release-manifest.json`.
