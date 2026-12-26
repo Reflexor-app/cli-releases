@@ -32,6 +32,9 @@ jobs:
       IDE_URL: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-x64-setup.exe
       IDE_SHA256: 2CE3521C4B48A836082AA0491DE0797A2B66276166FECC8AFC75040340A2596F
       INNO_SILENT: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      # IDE manifest Custom switch: stop Code-OSS runcode task launching the IDE
+      # at end of silent setup (2026-12-25 run hung 19m30 without it).
+      IDE_CUSTOM: /mergetasks=!runcode
     steps:
       - name: Environment and result recorder
         continue-on-error: true
@@ -79,6 +82,12 @@ jobs:
           Write-Host "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
           $w = Get-Command winget -ErrorAction SilentlyContinue
           Write-Host "winget present: $([bool]$w) $($w.Source)"
+          if ($w) {
+            Write-Host "== winget --version"
+            winget --version
+            Write-Host "== winget --info"
+            winget --info
+          }
 
       - name: Write embedded WinGet manifests and validate (if winget exists)
         continue-on-error: true
@@ -86,15 +95,15 @@ jobs:
           . "$env:RUNNER_TEMP\common.ps1"
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4" | Out-Null
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
           PackageIdentifier: Reflexor.CLI
           PackageVersion: 0.3.4
           DefaultLocale: en-US
           ManifestType: version
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.installer.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
           PackageIdentifier: Reflexor.CLI
           PackageVersion: 0.3.4
           # InstallerType inno PROVEN 2026-12-22: published v0.3.4 setup downloaded,
@@ -121,10 +130,10 @@ jobs:
             InstallerUrl: https://github.com/Reflexor-app/cli-releases/releases/download/v0.3.4/reflexor-cli-windows-arm64-setup.exe
             InstallerSha256: '848C0A21102D20F04C9A57ACC3FE81A845D45DBA6A44BB5E0400594515B8C1BC'
           ManifestType: installer
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.locale.en-US.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
           PackageIdentifier: Reflexor.CLI
           PackageVersion: 0.3.4
           PackageLocale: en-US
@@ -151,10 +160,10 @@ jobs:
           - terminal
           ReleaseNotesUrl: https://github.com/Reflexor-app/cli-releases/releases/tag/v0.3.4
           ManifestType: defaultLocale
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.locale.pt-BR.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
           PackageIdentifier: Reflexor.CLI
           PackageVersion: 0.3.4
           PackageLocale: pt-BR
@@ -181,19 +190,19 @@ jobs:
           - terminal
           ReleaseNotesUrl: https://github.com/Reflexor-app/cli-releases/releases/tag/v0.3.4
           ManifestType: locale
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5" | Out-Null
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
           PackageIdentifier: Reflexor.IDE
           PackageVersion: 0.1.5
           DefaultLocale: en-US
           ManifestType: version
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.installer.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
           PackageIdentifier: Reflexor.IDE
           PackageVersion: 0.1.5
           # InstallerType inno PROVEN 2026-12-22: PE head of the published v0.1.5
@@ -207,6 +216,10 @@ jobs:
             Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
             SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
             Interactive: /SP-
+            # Code-OSS Inno user-setup: runcode task launches the IDE at end of setup,
+            # also in silent installs; without this the installer process never exits
+            # under winget (same switch as Microsoft.VisualStudioCode manifest).
+            Custom: /mergetasks=!runcode
           Installers:
           - Architecture: x64
             InstallerUrl: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-x64-setup.exe
@@ -216,10 +229,10 @@ jobs:
             InstallerUrl: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-arm64-setup.exe
             InstallerSha256: '57B07604546D41D1C346E657464FAAF8B196BE69A53935B8CEAE2A6C77345953'
           ManifestType: installer
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.locale.en-US.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
           PackageIdentifier: Reflexor.IDE
           PackageVersion: 0.1.5
           PackageLocale: en-US
@@ -246,10 +259,10 @@ jobs:
           - offline
           ReleaseNotesUrl: https://github.com/Reflexor-app/ide-releases/releases/tag/v0.1.5
           ManifestType: defaultLocale
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
           Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.locale.pt-BR.yaml" -Value @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.10.0.schema.json
           PackageIdentifier: Reflexor.IDE
           PackageVersion: 0.1.5
           PackageLocale: pt-BR
@@ -277,7 +290,7 @@ jobs:
           - offline
           ReleaseNotesUrl: https://github.com/Reflexor-app/ide-releases/releases/tag/v0.1.5
           ManifestType: locale
-          ManifestVersion: 1.12.0
+          ManifestVersion: 1.10.0
           '@
 
           $winget = Get-Command winget -ErrorAction SilentlyContinue
@@ -285,14 +298,38 @@ jobs:
             Add-Result "winget-validate" "SKIP" "winget not present on runner; manifest validation NOT proven here"
           } else {
             Write-Host "winget: $($winget.Source)"
+            Write-Host "== winget --version"
             winget --version
+            Write-Host "== winget --info"
+            winget --info
+            # Encoding proof: first bytes of a written manifest (BOM or not).
+            $probe = "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.yaml"
+            $bytes = [IO.File]::ReadAllBytes($probe)[0..7]
+            Write-Host "first bytes of Reflexor.CLI.yaml: $(($bytes | ForEach-Object { $_.ToString('X2') }) -join ' ')"
+            $logDir = "$env:RUNNER_TEMP\winget-logs"
+            New-Item -ItemType Directory -Force -Path $logDir | Out-Null
             foreach ($pkg in @("CLI\0.3.4", "IDE\0.1.5")) {
               $dir = "$env:RUNNER_TEMP\manifests\$pkg"
-              Write-Host "== winget validate --manifest $dir"
-              & winget validate --manifest $dir
+              $name = $pkg -replace "\\", "-"
+              $out = "$logDir\validate-$name.txt"
+              Write-Host "== winget validate --manifest $dir --verbose-logs"
+              $ErrorActionPreference = "Continue"
+              $PSNativeCommandUseErrorActionPreference = $false
+              # Full stdout+stderr to log file AND console: exit code alone
+              # (0x8A150028 on 2026-12-25) says nothing about the field.
+              & winget validate --manifest $dir --verbose-logs 2>&1 |
+                Tee-Object -FilePath $out | ForEach-Object { Write-Host $_ }
               $code = $LASTEXITCODE
               if ($code -eq 0) { Add-Result "winget-validate-$pkg" "PASS" "exit 0" }
-              else { Add-Result "winget-validate-$pkg" "FAIL" "exit $code" }
+              else { Add-Result "winget-validate-$pkg" "FAIL" "exit $code (see validate-$name.txt artifact)" }
+            }
+            # Copy winget diagnostic logs for the artifact upload step.
+            $diag = "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir"
+            if (Test-Path $diag) {
+              Copy-Item "$diag\*" $logDir -Recurse -Force -ErrorAction SilentlyContinue
+              Write-Host "winget DiagOutputDir copied to $logDir"
+            } else {
+              Write-Host "winget DiagOutputDir not found at $diag"
             }
           }
 
@@ -446,16 +483,49 @@ jobs:
         run: |
           . "$env:RUNNER_TEMP\common.ps1"
           $file = "$env:RUNNER_TEMP\ide-setup.exe"
-          $args = $env:INNO_SILENT -split " "
-          Write-Host "running: $file $($args -join ' ')"
-          $p = Start-Process -FilePath $file -ArgumentList $args -Wait -PassThru
-          Write-Host "installer exit code: $($p.ExitCode)"
-          if ($p.ExitCode -eq 0) {
-            Add-Result "ide-install-exit" "PASS" "exit 0"
+          $log = "$env:RUNNER_TEMP\ide-setup.log"
+          # Silent switches + manifest Custom (/mergetasks=!runcode) + Inno log.
+          # Own 300s timeout: on 2026-12-25 this step hung 19m30 until the job
+          # timeout; never burn the whole job waiting on the installer again.
+          $argLine = "$env:INNO_SILENT $env:IDE_CUSTOM /LOG=`"$log`""
+          Write-Host "running: $file $argLine"
+          $p = Start-Process -FilePath $file -ArgumentList $argLine -PassThru
+          if (-not $p.WaitForExit(300000)) {
+            Write-Host "installer did not exit within 300s; live Reflexor processes:"
+            Get-Process -Name "Reflexor*" -ErrorAction SilentlyContinue |
+              Format-Table Id, ProcessName, Path -AutoSize | Out-String | Write-Host
+            Get-CimInstance Win32_Process |
+              Where-Object { $_.Name -like "Reflexor*" -or $_.ProcessId -eq $p.Id } |
+              ForEach-Object { Write-Host "proc $($_.ProcessId) parent=$($_.ParentProcessId) $($_.Name) $($_.CommandLine)" }
+            taskkill.exe /PID $p.Id /T /F
+            Get-Process -Name "Reflexor*" -ErrorAction SilentlyContinue |
+              Stop-Process -Force -ErrorAction SilentlyContinue
+            Add-Result "ide-install-exit" "FAIL" "timeout 300s, process tree killed (see ide-setup.log artifact)"
           } else {
-            Add-Result "ide-install-exit" "FAIL" "exit $($p.ExitCode)"
+            Write-Host "installer exit code: $($p.ExitCode)"
+            if ($p.ExitCode -eq 0) {
+              Add-Result "ide-install-exit" "PASS" "exit 0"
+            } else {
+              Add-Result "ide-install-exit" "FAIL" "exit $($p.ExitCode) (see ide-setup.log artifact)"
+            }
           }
           Start-Sleep -Seconds 3
+          $alive = @(Get-Process -Name "Reflexor*" -ErrorAction SilentlyContinue)
+          foreach ($proc in $alive) {
+            Write-Host "Reflexor process alive after install: $($proc.Id) $($proc.ProcessName) $($proc.Path)"
+          }
+          if ($alive.Count -eq 0) {
+            Add-Result "ide-processes-after-install" "PASS" "no Reflexor process left running (runcode suppressed)"
+          } else {
+            Add-Result "ide-processes-after-install" "FAIL" "$($alive.Count) Reflexor process(es) left running; killing before uninstall"
+            $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          if (Test-Path $log) {
+            Write-Host "== tail of ide-setup.log"
+            Get-Content $log -Tail 40
+          } else {
+            Write-Host "ide-setup.log not created at $log"
+          }
           $entries = @(Get-UninstallEntries)
           foreach ($e in $entries) {
             Write-Host "uninstall entry: $($e.DisplayName) $($e.DisplayVersion) loc=$($e.InstallLocation) uninst=$($e.UninstallString)"
@@ -513,6 +583,17 @@ jobs:
             Add-Result "ide-removed" "FAIL" "exeGone=$exeGone remainingEntries=$($entries.Count)"
           }
 
+      - name: Upload diagnostic logs (winget validate + Inno IDE setup)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-test-logs
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/winget-logs/**
+            ${{ runner.temp }}/ide-setup.log
+            ${{ runner.temp }}/results.txt
+
       - name: Summary (fails the job if any critical item failed)
         if: always()
         run: |
@@ -521,8 +602,8 @@ jobs:
           $critical = @(
             "cli-hash", "cli-install-exit", "cli-exe-found", "cli-path-registry",
             "cli-version", "cli-uninstall", "cli-removed",
-            "ide-hash", "ide-install-exit", "ide-exe-found",
-            "ide-uninstall", "ide-removed"
+            "ide-hash", "ide-install-exit", "ide-processes-after-install",
+            "ide-exe-found", "ide-uninstall", "ide-removed"
           )
           $lines = @("## WinGet install test — CLI 0.3.4 + IDE 0.1.5 (windows-latest)", "",
                      "| Item | Result | Detail |", "|---|---|---|")
