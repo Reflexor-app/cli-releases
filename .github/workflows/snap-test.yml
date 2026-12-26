@@ -56,8 +56,7 @@ jobs:
           apps:
             reflexor-ide:
               command: Reflexor-IDE/bin/reflexor-ide
-              desktop: reflexor-ide.desktop
-          parts:
+                    parts:
             reflexor-ide:
               plugin: dump
               source: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-linux-x64.tar.gz
@@ -135,8 +134,8 @@ jobs:
           """
           text = text.replace(plugs, '')
           text = text.replace(
-              '    desktop: reflexor-ide.desktop\n',
-              '    desktop: reflexor-ide.desktop\n    plugs: [home, network, desktop, x11, wayland, opengl]\n')
+              '    command: Reflexor-IDE/bin/reflexor-ide\n',
+              '    command: Reflexor-IDE/bin/reflexor-ide\n    plugs: [home, network, desktop, x11, wayland, opengl]\n')
           open('snap/snapcraft.yaml', 'w').write(text)
           print(text)
           PY
