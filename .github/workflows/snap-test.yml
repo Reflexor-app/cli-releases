@@ -56,7 +56,7 @@ jobs:
             amd64:
           apps:
             reflexor-ide:
-              command: Reflexor-IDE/bin/reflexor-ide
+              command: bin/reflexor-ide
           parts:
             reflexor-ide:
               plugin: dump
@@ -64,6 +64,7 @@ jobs:
               source-checksum: sha256/08cd9eef51dd0e4fece003676f2d1567c0a241d830e610c4662bedcc45696ac9
               override-prime: |
                 craftctl default
+                echo PRIME TOP; ls -la "$CRAFT_PRIME" | head -30; ls -la "$CRAFT_PRIME/bin" 2>/dev/null || true
                 find "$CRAFT_PRIME" -name '*.desktop' -exec sed -i 's/^Version=.*/Version=1.0/' {} +
           YAML
           cat > project/snap/gui/reflexor-ide.desktop <<'DESKTOP'
@@ -135,8 +136,8 @@ jobs:
           """
           text = text.replace(plugs, '')
           text = text.replace(
-              '    command: Reflexor-IDE/bin/reflexor-ide\n',
-              '    command: Reflexor-IDE/bin/reflexor-ide\n    plugs: [home, network, desktop, x11, wayland, opengl]\n')
+              '    command: bin/reflexor-ide\n',
+              '    command: bin/reflexor-ide\n    plugs: [home, network, desktop, x11, wayland, opengl]\n')
           open('snap/snapcraft.yaml', 'w').write(text)
           print(text)
           PY
