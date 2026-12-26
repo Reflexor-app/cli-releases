@@ -56,7 +56,7 @@ jobs:
           apps:
             reflexor-ide:
               command: Reflexor-IDE/bin/reflexor-ide
-                    parts:
+          parts:
             reflexor-ide:
               plugin: dump
               source: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-linux-x64.tar.gz
