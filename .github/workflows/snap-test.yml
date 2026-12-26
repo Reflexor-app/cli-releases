@@ -62,6 +62,9 @@ jobs:
               plugin: dump
               source: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-linux-x64.tar.gz
               source-checksum: sha256/08cd9eef51dd0e4fece003676f2d1567c0a241d830e610c4662bedcc45696ac9
+              override-prime: |
+                craftctl default
+                find "$CRAFT_PRIME" -name '*.desktop' -exec sed -i 's/^Version=.*/Version=1.0/' {} +
           YAML
           cat > project/snap/gui/reflexor-ide.desktop <<'DESKTOP'
           [Desktop Entry]
