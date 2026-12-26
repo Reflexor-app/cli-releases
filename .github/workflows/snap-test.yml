@@ -1,0 +1,148 @@
+# Manual Snap proof: build the Reflexor IDE 0.1.5 classic snap from the
+# published tarball, install it locally (--dangerous --classic) and smoke
+# test it; then build a strict variant for classic-request evidence.
+# workflow_dispatch only. Lives in public cli-releases so Actions minutes
+# are free. Nothing is submitted to the Snap Store.
+# Source of truth for the manifest: reflexor-lojas/linux/snap/snapcraft.yaml
+# (embedded below, amd64 only for this proof).
+name: Snap build test (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snap-test
+  cancel-in-progress: false
+
+jobs:
+  snap:
+    name: Build + install classic snap (IDE 0.1.5 amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IDE_URL: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-linux-x64.tar.gz
+      IDE_SHA256: 08cd9eef51dd0e4fece003676f2d1567c0a241d830e610c4662bedcc45696ac9
+    steps:
+      - name: Download tarball and verify hash
+        run: |
+          curl -fL --retry 3 -o ide.tar.gz "$IDE_URL"
+          echo "$IDE_SHA256  ide.tar.gz" | sha256sum -c -
+          ls -lh ide.tar.gz
+
+      - name: Write snap project (manifest + desktop + icon from tarball)
+        run: |
+          mkdir -p project/snap/gui
+          cat > project/snap/snapcraft.yaml <<'YAML'
+          name: reflexor-ide
+          title: Reflexor IDE
+          summary: Local-first AI coding IDE, models run on your machine
+          description: |
+            Reflexor IDE is a standalone editor with the Reflexor local AI
+            assistant built in. Classic confinement is required because an
+            IDE and AI agent must run the user's own toolchains, shells,
+            and git on the host and read projects anywhere on disk.
+          version: '0.1.5'
+          license: LicenseRef-Proprietary
+          website: https://reflexor.com.br/
+          issues: https://github.com/Reflexor-app/ide-releases/issues
+          base: core24
+          confinement: classic
+          grade: stable
+          architectures:
+            - build-on: amd64
+          apps:
+            reflexor-ide:
+              command: Reflexor-IDE/bin/reflexor-ide
+              desktop: reflexor-ide.desktop
+          parts:
+            reflexor-ide:
+              plugin: dump
+              source: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-linux-x64.tar.gz
+              source-checksum: sha256/08cd9eef51dd0e4fece003676f2d1567c0a241d830e610c4662bedcc45696ac9
+          YAML
+          cat > project/snap/gui/reflexor-ide.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=Reflexor IDE
+          Comment=Local-first AI coding IDE
+          Exec=reflexor-ide %F
+          Icon=${SNAP}/meta/gui/icon.png
+          Terminal=false
+          Categories=Development;IDE;TextEditor;
+          MimeType=text/plain;inode/directory;
+          StartupWMClass=Reflexor IDE
+          DESKTOP
+          tar -xzf ide.tar.gz -O Reflexor-IDE/resources/app/resources/linux/code.png \
+            > project/snap/gui/icon.png
+          file project/snap/gui/icon.png
+          cat project/snap/snapcraft.yaml
+
+      - name: Install snapcraft
+        run: |
+          sudo snap install snapcraft --classic
+          snapcraft --version
+
+      - name: Build classic snap (destructive mode)
+        working-directory: project
+        run: |
+          snapcraft pack --destructive-mode
+          ls -lh *.snap
+          sha256sum *.snap
+
+      - name: Install classic snap and smoke test
+        working-directory: project
+        run: |
+          sudo snap install --dangerous --classic reflexor-ide_0.1.5_amd64.snap
+          snap list reflexor-ide
+          test -f /snap/reflexor-ide/current/meta/gui/icon.png && echo "ICON OK"
+          test -f /snap/reflexor-ide/current/meta/gui/reflexor-ide.desktop && echo "DESKTOP OK"
+          ls /var/lib/snapd/desktop/applications/ | grep -i reflexor || echo "no desktop entry exported"
+          timeout 60 /snap/bin/reflexor-ide --no-sandbox --version || \
+            timeout 60 /snap/bin/reflexor-ide --version
+
+      - name: Strict variant evidence (build + install + version)
+        continue-on-error: true
+        working-directory: project
+        run: |
+          sudo snap remove reflexor-ide || true
+          sed -i 's/confinement: classic/confinement: strict/' snap/snapcraft.yaml
+          cat >> snap/snapcraft.yaml <<'YAML'
+          plugs:
+            home:
+            network:
+            desktop:
+            x11:
+            wayland:
+            opengl:
+          YAML
+          # plugs belong under the app; move them there with python
+          python3 - <<'PY'
+          import re
+          text = open('snap/snapcraft.yaml').read()
+          plugs = """plugs:
+            home:
+            network:
+            desktop:
+            x11:
+            wayland:
+            opengl:
+          """
+          text = text.replace(plugs, '')
+          text = text.replace(
+              '    desktop: reflexor-ide.desktop\n',
+              '    desktop: reflexor-ide.desktop\n    plugs: [home, network, desktop, x11, wayland, opengl]\n')
+          open('snap/snapcraft.yaml', 'w').write(text)
+          print(text)
+          PY
+          rm -f *.snap
+          snapcraft pack --destructive-mode
+          ls -lh *.snap
+          sudo snap install --dangerous reflexor-ide_0.1.5_amd64.snap
+          snap list reflexor-ide
+          snap connections reflexor-ide || true
+          timeout 60 /snap/bin/reflexor-ide --no-sandbox --version || true
+          echo "STRICT: version smoke done; host toolchain/git/project-outside-home"
+          echo "remain impossible under strict by design (see EVIDENCIA-STRICT.md)."
