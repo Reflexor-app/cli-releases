@@ -45,14 +45,14 @@ jobs:
             IDE and AI agent must run the user's own toolchains, shells,
             and git on the host and read projects anywhere on disk.
           version: '0.1.5'
-          license: LicenseRef-Proprietary
+          license: proprietary
           website: https://reflexor.com.br/
           issues: https://github.com/Reflexor-app/ide-releases/issues
           base: core24
           confinement: classic
           grade: stable
-          architectures:
-            - build-on: amd64
+          platforms:
+            amd64:
           apps:
             reflexor-ide:
               command: Reflexor-IDE/bin/reflexor-ide
