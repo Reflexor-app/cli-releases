@@ -1,0 +1,554 @@
+# Manual WinGet pre-PR test: silent Inno install/uninstall of the published
+# Reflexor CLI 0.3.4 and IDE 0.1.5 Windows x64 setups, PATH check, and
+# `winget validate` on the exact manifests destined for microsoft/winget-pkgs
+# (embedded below; source of truth: reflexor-lojas/winget/manifests).
+# workflow_dispatch only. Lives in public cli-releases so Actions minutes are
+# free. NOTE: the GitHub windows runner user is admin with UAC off, so this
+# proves silent install/uninstall/PATH but does NOT prove a true non-admin
+# install; install location (Program Files vs AppData) is recorded as evidence.
+name: WinGet install test (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Silent install/uninstall (CLI + IDE x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CLI_URL: https://github.com/Reflexor-app/cli-releases/releases/download/v0.3.4/reflexor-cli-windows-x64-setup.exe
+      CLI_SHA256: 98B106C2FD0C4F71067594AAD653CDA7C022E5080FCB3304AAE399D5867F2BC8
+      IDE_URL: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-x64-setup.exe
+      IDE_SHA256: 2CE3521C4B48A836082AA0491DE0797A2B66276166FECC8AFC75040340A2596F
+      INNO_SILENT: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+    steps:
+      - name: Environment and result recorder
+        continue-on-error: true
+        run: |
+          @'
+          function Add-Result([string]$Item, [string]$Status, [string]$Detail) {
+            $line = "$Item|$Status|$Detail"
+            Add-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\results.txt" -Value $line
+            Write-Host "RESULT $line"
+          }
+          function Get-UninstallEntries {
+            $roots = @(
+              "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+              "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+              "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+            )
+            foreach ($r in $roots) {
+              if (Test-Path $r) {
+                Get-ChildItem $r -ErrorAction SilentlyContinue |
+                  ForEach-Object { Get-ItemProperty $_.PsPath -ErrorAction SilentlyContinue } |
+                  Where-Object { $_.DisplayName -like "*Reflexor*" }
+              }
+            }
+          }
+          function Find-InstallDir([string]$ExeName) {
+            $candidates = @(
+              "$env:ProgramFiles", "${env:ProgramFiles(x86)}",
+              "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA", "$env:APPDATA"
+            )
+            foreach ($root in $candidates) {
+              if (-not (Test-Path $root)) { continue }
+              $hit = Get-ChildItem -Path $root -Recurse -Depth 3 -Filter $ExeName `
+                       -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($hit) { return $hit }
+            }
+            return $null
+          }
+          '@ | Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\common.ps1"
+          "" | Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\results.txt"
+          Write-Host "user: $(whoami)"
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $admin = ([Security.Principal.WindowsPrincipal]$id).IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator)
+          Write-Host "elevated/admin token: $admin (runner default; non-admin NOT proven by this job)"
+          Write-Host "OS: $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          $w = Get-Command winget -ErrorAction SilentlyContinue
+          Write-Host "winget present: $([bool]$w) $($w.Source)"
+
+      - name: Write embedded WinGet manifests and validate (if winget exists)
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4" | Out-Null
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
+          PackageIdentifier: Reflexor.CLI
+          PackageVersion: 0.3.4
+          DefaultLocale: en-US
+          ManifestType: version
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.installer.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+          PackageIdentifier: Reflexor.CLI
+          PackageVersion: 0.3.4
+          # InstallerType inno PROVEN 2026-12-22: published v0.3.4 setup downloaded,
+          # sha256 matched SHA256SUMS, PE carries 'Inno Setup Setup Data (6.7.0)'.
+          # Hashes re-verified 2026-12-25 by streaming both published setups.
+          InstallerType: inno
+          InstallModes:
+          - silent
+          - silentWithProgress
+          UpgradeBehavior: install
+          InstallerSwitches:
+            Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+            SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+            Interactive: /SP-
+          # No VC++ Redistributable dependency declared: org-wide code search and the
+          # current CLI README (2026-12-21) state no such requirement. Re-add a
+          # PackageDependencies entry only if a clean-Windows install proves it needed.
+          Installers:
+          - Architecture: x64
+            InstallerUrl: https://github.com/Reflexor-app/cli-releases/releases/download/v0.3.4/reflexor-cli-windows-x64-setup.exe
+            # Filled by tools/fill-hashes.py from the release SHA256SUMS. Never submit zeros.
+            InstallerSha256: '98B106C2FD0C4F71067594AAD653CDA7C022E5080FCB3304AAE399D5867F2BC8'
+          - Architecture: arm64
+            InstallerUrl: https://github.com/Reflexor-app/cli-releases/releases/download/v0.3.4/reflexor-cli-windows-arm64-setup.exe
+            InstallerSha256: '848C0A21102D20F04C9A57ACC3FE81A845D45DBA6A44BB5E0400594515B8C1BC'
+          ManifestType: installer
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.locale.en-US.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+          PackageIdentifier: Reflexor.CLI
+          PackageVersion: 0.3.4
+          PackageLocale: en-US
+          Publisher: Reflexor
+          PublisherUrl: https://reflexor.com.br/en/
+          PublisherSupportUrl: https://github.com/Reflexor-app/cli-releases/issues
+          PackageName: Reflexor CLI
+          PackageUrl: https://reflexor.com.br/en/
+          License: Proprietary
+          LicenseUrl: https://github.com/Reflexor-app/cli-releases/blob/main/LICENSE
+          ShortDescription: Local-first AI coding assistant in your terminal. Models run on your machine.
+          Description: |-
+            Reflexor CLI brings the Reflexor local AI assistant to the terminal: chat and
+            agent workflows against a local engine and local models that you confirm before
+            downloading. No mandatory account, no API key for local models, telemetry off
+            by default. Native installer, no Node.js required.
+          Tags:
+          - ai
+          - cli
+          - coding-assistant
+          - llm
+          - local-ai
+          - offline
+          - terminal
+          ReleaseNotesUrl: https://github.com/Reflexor-app/cli-releases/releases/tag/v0.3.4
+          ManifestType: defaultLocale
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\CLI\0.3.4\Reflexor.CLI.locale.pt-BR.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+          PackageIdentifier: Reflexor.CLI
+          PackageVersion: 0.3.4
+          PackageLocale: pt-BR
+          Publisher: Reflexor
+          PublisherUrl: https://reflexor.com.br/
+          PublisherSupportUrl: https://github.com/Reflexor-app/cli-releases/issues
+          PackageName: Reflexor CLI
+          PackageUrl: https://reflexor.com.br/
+          License: Proprietary
+          LicenseUrl: https://github.com/Reflexor-app/cli-releases/blob/main/LICENSE
+          ShortDescription: Assistente de código com IA local no seu terminal. Os modelos rodam na sua máquina.
+          Description: |-
+            A Reflexor CLI leva o assistente de IA local Reflexor para o terminal: chat
+            e fluxos de agente contra um motor local e modelos locais que você confirma
+            antes de baixar. Sem conta obrigatória, sem chave de API para modelos
+            locais, telemetria desligada por padrão. Instalador nativo, sem Node.js.
+          Tags:
+          - ai
+          - cli
+          - coding-assistant
+          - llm
+          - local-ai
+          - offline
+          - terminal
+          ReleaseNotesUrl: https://github.com/Reflexor-app/cli-releases/releases/tag/v0.3.4
+          ManifestType: locale
+          ManifestVersion: 1.12.0
+          '@
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5" | Out-Null
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
+          PackageIdentifier: Reflexor.IDE
+          PackageVersion: 0.1.5
+          DefaultLocale: en-US
+          ManifestType: version
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.installer.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+          PackageIdentifier: Reflexor.IDE
+          PackageVersion: 0.1.5
+          # InstallerType inno PROVEN 2026-12-22: PE head of the published v0.1.5
+          # x64 setup carries 'Inno Setup Setup Data (6.4.0.1)' / JR.Inno.Setup.
+          InstallerType: inno
+          InstallModes:
+          - silent
+          - silentWithProgress
+          UpgradeBehavior: install
+          InstallerSwitches:
+            Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+            SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+            Interactive: /SP-
+          Installers:
+          - Architecture: x64
+            InstallerUrl: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-x64-setup.exe
+            # Filled by tools/fill-hashes.py from the release SHA256SUMS. Never submit zeros.
+            InstallerSha256: '2CE3521C4B48A836082AA0491DE0797A2B66276166FECC8AFC75040340A2596F'
+          - Architecture: arm64
+            InstallerUrl: https://github.com/Reflexor-app/ide-releases/releases/download/v0.1.5/Reflexor-IDE-windows-arm64-setup.exe
+            InstallerSha256: '57B07604546D41D1C346E657464FAAF8B196BE69A53935B8CEAE2A6C77345953'
+          ManifestType: installer
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.locale.en-US.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
+          PackageIdentifier: Reflexor.IDE
+          PackageVersion: 0.1.5
+          PackageLocale: en-US
+          Publisher: Reflexor
+          PublisherUrl: https://reflexor.com.br/en/
+          PublisherSupportUrl: https://github.com/Reflexor-app/ide-releases/issues
+          PackageName: Reflexor IDE
+          PackageUrl: https://reflexor.com.br/en/
+          License: Proprietary
+          LicenseUrl: https://github.com/Reflexor-app/ide-releases/blob/main/LICENSE
+          ShortDescription: Local-first AI coding IDE. Models run on your machine, no cloud required.
+          Description: |-
+            Reflexor IDE is a standalone editor with the Reflexor local AI assistant built in.
+            Chat, agent diffs with approval, and inline completion run against a local engine
+            and local models that you confirm before downloading. No mandatory account, no
+            API key for local models, telemetry off by default.
+          Tags:
+          - ai
+          - coding-assistant
+          - editor
+          - ide
+          - llm
+          - local-ai
+          - offline
+          ReleaseNotesUrl: https://github.com/Reflexor-app/ide-releases/releases/tag/v0.1.5
+          ManifestType: defaultLocale
+          ManifestVersion: 1.12.0
+          '@
+          Set-Content -Encoding utf8 -Path "$env:RUNNER_TEMP\manifests\IDE\0.1.5\Reflexor.IDE.locale.pt-BR.yaml" -Value @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.12.0.schema.json
+          PackageIdentifier: Reflexor.IDE
+          PackageVersion: 0.1.5
+          PackageLocale: pt-BR
+          Publisher: Reflexor
+          PublisherUrl: https://reflexor.com.br/
+          PublisherSupportUrl: https://github.com/Reflexor-app/ide-releases/issues
+          PackageName: Reflexor IDE
+          PackageUrl: https://reflexor.com.br/
+          License: Proprietary
+          LicenseUrl: https://github.com/Reflexor-app/ide-releases/blob/main/LICENSE
+          ShortDescription: IDE de código com IA local. Os modelos rodam na sua máquina, sem nuvem obrigatória.
+          Description: |-
+            A Reflexor IDE é um editor completo com o assistente de IA local Reflexor
+            embutido. Chat, diffs do agente com aprovação e completação inline rodam
+            contra um motor local e modelos locais que você confirma antes de baixar.
+            Sem conta obrigatória, sem chave de API para modelos locais, telemetria
+            desligada por padrão.
+          Tags:
+          - ai
+          - coding-assistant
+          - editor
+          - ide
+          - llm
+          - local-ai
+          - offline
+          ReleaseNotesUrl: https://github.com/Reflexor-app/ide-releases/releases/tag/v0.1.5
+          ManifestType: locale
+          ManifestVersion: 1.12.0
+          '@
+
+          $winget = Get-Command winget -ErrorAction SilentlyContinue
+          if (-not $winget) {
+            Add-Result "winget-validate" "SKIP" "winget not present on runner; manifest validation NOT proven here"
+          } else {
+            Write-Host "winget: $($winget.Source)"
+            winget --version
+            foreach ($pkg in @("CLI\0.3.4", "IDE\0.1.5")) {
+              $dir = "$env:RUNNER_TEMP\manifests\$pkg"
+              Write-Host "== winget validate --manifest $dir"
+              & winget validate --manifest $dir
+              $code = $LASTEXITCODE
+              if ($code -eq 0) { Add-Result "winget-validate-$pkg" "PASS" "exit 0" }
+              else { Add-Result "winget-validate-$pkg" "FAIL" "exit $code" }
+            }
+          }
+
+      - name: Download Reflexor CLI setup and verify sha256
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $file = "$env:RUNNER_TEMP\cli-setup.exe"
+          curl.exe -fL --retry 3 -o $file $env:CLI_URL
+          if ($LASTEXITCODE -ne 0) {
+            Add-Result "cli-download" "FAIL" "curl exit $LASTEXITCODE"
+            exit 1
+          }
+          $size = (Get-Item $file).Length
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
+          Write-Host "downloaded $file ($size bytes) sha256=$hash"
+          if ($hash -eq $env:CLI_SHA256) {
+            Add-Result "cli-hash" "PASS" "$size bytes, sha256 matches manifest"
+          } else {
+            Add-Result "cli-hash" "FAIL" "got $hash expected $env:CLI_SHA256"
+          }
+
+      - name: Install Reflexor CLI silently (Inno switches from manifest)
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $file = "$env:RUNNER_TEMP\cli-setup.exe"
+          $args = $env:INNO_SILENT -split " "
+          Write-Host "running: $file $($args -join ' ')"
+          $p = Start-Process -FilePath $file -ArgumentList $args -Wait -PassThru
+          Write-Host "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -eq 0) {
+            Add-Result "cli-install-exit" "PASS" "exit 0"
+          } else {
+            Add-Result "cli-install-exit" "FAIL" "exit $($p.ExitCode)"
+          }
+          Start-Sleep -Seconds 3
+          $entries = @(Get-UninstallEntries)
+          foreach ($e in $entries) {
+            Write-Host "uninstall entry: $($e.DisplayName) $($e.DisplayVersion) loc=$($e.InstallLocation) uninst=$($e.UninstallString)"
+          }
+          $exe = Find-InstallDir "reflexor.exe"
+          if ($exe) {
+            $scope = if ($exe.FullName -like "$env:ProgramFiles*" -or
+                          $exe.FullName -like "${env:ProgramFiles(x86)}*") {
+                       "machine (Program Files)" } else { "user (AppData)" }
+            Write-Host "found: $($exe.FullName) scope=$scope"
+            Add-Result "cli-exe-found" "PASS" "$($exe.FullName) [$scope]"
+            $exe.DirectoryName | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\cli-installdir.txt"
+            $exe.FullName | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\cli-exe.txt"
+          } else {
+            Add-Result "cli-exe-found" "FAIL" "reflexor.exe not found under Program Files/AppData (depth 3)"
+          }
+
+      - name: CLI on PATH in a fresh process + reflexor --version
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          $user = [Environment]::GetEnvironmentVariable("Path", "User")
+          Write-Host "registry Machine PATH: $machine"
+          Write-Host "registry User PATH: $user"
+          $installDir = Get-Content "$env:RUNNER_TEMP\cli-installdir.txt" -ErrorAction SilentlyContinue
+          $inPath = ($machine -like "*$installDir*") -or ($user -like "*$installDir*")
+          if ($installDir -and $inPath) {
+            Add-Result "cli-path-registry" "PASS" "install dir present in Machine/User PATH"
+          } else {
+            Add-Result "cli-path-registry" "FAIL" "install dir '$installDir' absent from Machine/User PATH"
+          }
+          # Fresh process with PATH rebuilt from registry, like a new terminal.
+          $env:Path = "$machine;$user"
+          $out = "$env:RUNNER_TEMP\version-out.txt"
+          $err = "$env:RUNNER_TEMP\version-err.txt"
+          $p = Start-Process pwsh -ArgumentList @("-NoProfile", "-Command",
+                 "Get-Command reflexor | Select-Object -ExpandProperty Source; reflexor --version") `
+                 -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+          if (-not $p.WaitForExit(60000)) {
+            $p.Kill()
+            Add-Result "cli-version" "FAIL" "fresh-process reflexor --version timed out after 60s"
+          } else {
+            Write-Host "--- stdout ---"; Get-Content $out -ErrorAction SilentlyContinue
+            Write-Host "--- stderr ---"; Get-Content $err -ErrorAction SilentlyContinue
+            if ($p.ExitCode -eq 0) {
+              Add-Result "cli-version" "PASS" "fresh process resolved reflexor and --version exit 0"
+            } else {
+              Add-Result "cli-version" "FAIL" "fresh process exit $($p.ExitCode) (see stdout/stderr above)"
+            }
+          }
+
+      - name: Uninstall Reflexor CLI silently and verify removal
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $installDir = Get-Content "$env:RUNNER_TEMP\cli-installdir.txt" -ErrorAction SilentlyContinue
+          $unins = $null
+          if ($installDir) {
+            $unins = Get-ChildItem -Path $installDir -Filter "unins*.exe" `
+                       -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $unins) {
+            Add-Result "cli-uninstall" "FAIL" "unins*.exe not found in '$installDir'"
+            Add-Result "cli-removed" "FAIL" "cannot verify removal without uninstaller"
+            exit 0
+          }
+          Write-Host "running uninstaller: $($unins.FullName)"
+          $args = $env:INNO_SILENT -split " "
+          $p = Start-Process -FilePath $unins.FullName -ArgumentList $args -Wait -PassThru
+          Write-Host "uninstaller exit code: $($p.ExitCode) (Inno relaunches from temp; polling for removal)"
+          # Inno uninstaller copies itself to temp and the parent exits early:
+          # poll until the exe is gone or 120s pass.
+          $exePath = Get-Content "$env:RUNNER_TEMP\cli-exe.txt" -ErrorAction SilentlyContinue
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Get-Date) -lt $deadline -and $exePath -and (Test-Path $exePath)) {
+            Start-Sleep -Seconds 3
+          }
+          if ($p.ExitCode -eq 0) {
+            Add-Result "cli-uninstall" "PASS" "exit 0"
+          } else {
+            Add-Result "cli-uninstall" "FAIL" "exit $($p.ExitCode)"
+          }
+          $exeGone = -not ($exePath -and (Test-Path $exePath))
+          $entries = @(Get-UninstallEntries | Where-Object { $_.DisplayName -like "*CLI*" })
+          foreach ($e in $entries) { Write-Host "remaining uninstall entry: $($e.DisplayName)" }
+          if ($exeGone -and $entries.Count -eq 0) {
+            Add-Result "cli-removed" "PASS" "exe gone, no uninstall registry entry left"
+          } else {
+            Add-Result "cli-removed" "FAIL" "exeGone=$exeGone remainingEntries=$($entries.Count)"
+          }
+
+      - name: Download Reflexor IDE setup and verify sha256
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $file = "$env:RUNNER_TEMP\ide-setup.exe"
+          curl.exe -fL --retry 3 -o $file $env:IDE_URL
+          if ($LASTEXITCODE -ne 0) {
+            Add-Result "ide-download" "FAIL" "curl exit $LASTEXITCODE"
+            exit 1
+          }
+          $size = (Get-Item $file).Length
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
+          Write-Host "downloaded $file ($size bytes) sha256=$hash"
+          if ($hash -eq $env:IDE_SHA256) {
+            Add-Result "ide-hash" "PASS" "$size bytes, sha256 matches manifest"
+          } else {
+            Add-Result "ide-hash" "FAIL" "got $hash expected $env:IDE_SHA256"
+          }
+
+      - name: Install Reflexor IDE silently (Inno switches from manifest)
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $file = "$env:RUNNER_TEMP\ide-setup.exe"
+          $args = $env:INNO_SILENT -split " "
+          Write-Host "running: $file $($args -join ' ')"
+          $p = Start-Process -FilePath $file -ArgumentList $args -Wait -PassThru
+          Write-Host "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -eq 0) {
+            Add-Result "ide-install-exit" "PASS" "exit 0"
+          } else {
+            Add-Result "ide-install-exit" "FAIL" "exit $($p.ExitCode)"
+          }
+          Start-Sleep -Seconds 3
+          $entries = @(Get-UninstallEntries)
+          foreach ($e in $entries) {
+            Write-Host "uninstall entry: $($e.DisplayName) $($e.DisplayVersion) loc=$($e.InstallLocation) uninst=$($e.UninstallString)"
+          }
+          $exe = Find-InstallDir "Reflexor*.exe"
+          if ($exe) {
+            $scope = if ($exe.FullName -like "$env:ProgramFiles*" -or
+                          $exe.FullName -like "${env:ProgramFiles(x86)}*") {
+                       "machine (Program Files)" } else { "user (AppData)" }
+            Write-Host "found: $($exe.FullName) scope=$scope"
+            Add-Result "ide-exe-found" "PASS" "$($exe.FullName) [$scope]"
+            $exe.DirectoryName | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\ide-installdir.txt"
+            $exe.FullName | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\ide-exe.txt"
+          } else {
+            Add-Result "ide-exe-found" "FAIL" "Reflexor*.exe not found under Program Files/AppData (depth 3)"
+          }
+
+      - name: Uninstall Reflexor IDE silently and verify removal
+        continue-on-error: true
+        run: |
+          . "$env:RUNNER_TEMP\common.ps1"
+          $installDir = Get-Content "$env:RUNNER_TEMP\ide-installdir.txt" -ErrorAction SilentlyContinue
+          $unins = $null
+          if ($installDir) {
+            $unins = Get-ChildItem -Path $installDir -Filter "unins*.exe" `
+                       -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if (-not $unins) {
+            Add-Result "ide-uninstall" "FAIL" "unins*.exe not found in '$installDir'"
+            Add-Result "ide-removed" "FAIL" "cannot verify removal without uninstaller"
+            exit 0
+          }
+          Write-Host "running uninstaller: $($unins.FullName)"
+          $args = $env:INNO_SILENT -split " "
+          $p = Start-Process -FilePath $unins.FullName -ArgumentList $args -Wait -PassThru
+          Write-Host "uninstaller exit code: $($p.ExitCode) (Inno relaunches from temp; polling for removal)"
+          # Inno uninstaller copies itself to temp and the parent exits early:
+          # poll until the exe is gone or 120s pass.
+          $exePath = Get-Content "$env:RUNNER_TEMP\ide-exe.txt" -ErrorAction SilentlyContinue
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Get-Date) -lt $deadline -and $exePath -and (Test-Path $exePath)) {
+            Start-Sleep -Seconds 3
+          }
+          if ($p.ExitCode -eq 0) {
+            Add-Result "ide-uninstall" "PASS" "exit 0"
+          } else {
+            Add-Result "ide-uninstall" "FAIL" "exit $($p.ExitCode)"
+          }
+          $exeGone = -not ($exePath -and (Test-Path $exePath))
+          $entries = @(Get-UninstallEntries | Where-Object { $_.DisplayName -like "*IDE*" })
+          foreach ($e in $entries) { Write-Host "remaining uninstall entry: $($e.DisplayName)" }
+          if ($exeGone -and $entries.Count -eq 0) {
+            Add-Result "ide-removed" "PASS" "exe gone, no uninstall registry entry left"
+          } else {
+            Add-Result "ide-removed" "FAIL" "exeGone=$exeGone remainingEntries=$($entries.Count)"
+          }
+
+      - name: Summary (fails the job if any critical item failed)
+        if: always()
+        run: |
+          $results = Get-Content "$env:RUNNER_TEMP\results.txt" -ErrorAction SilentlyContinue |
+            Where-Object { $_ -match "\|" }
+          $critical = @(
+            "cli-hash", "cli-install-exit", "cli-exe-found", "cli-path-registry",
+            "cli-version", "cli-uninstall", "cli-removed",
+            "ide-hash", "ide-install-exit", "ide-exe-found",
+            "ide-uninstall", "ide-removed"
+          )
+          $lines = @("## WinGet install test — CLI 0.3.4 + IDE 0.1.5 (windows-latest)", "",
+                     "| Item | Result | Detail |", "|---|---|---|")
+          $failed = @()
+          $seen = @{}
+          foreach ($r in $results) {
+            $parts = $r -split "\|", 3
+            $seen[$parts[0]] = $parts[1]
+            $lines += "| $($parts[0]) | $($parts[1]) | $($parts[2]) |"
+            Write-Host $r
+            if ($parts[1] -eq "FAIL" -and
+                ($critical -contains $parts[0] -or $parts[0] -like "winget-validate-*")) {
+              $failed += $parts[0]
+            }
+          }
+          foreach ($c in $critical) {
+            if (-not $seen.ContainsKey($c)) {
+              $lines += "| $c | FAIL | step never recorded a result |"
+              $failed += "$c (missing)"
+            }
+          }
+          $lines += @("", "Runner is admin/UAC-off: silent install/uninstall/PATH proven here;",
+                      "true non-admin install is NOT proven by this job.")
+          $lines -join "`n" | Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($failed.Count -gt 0) {
+            Write-Host "CRITICAL FAILURES: $($failed -join ', ')"
+            exit 1
+          }
+          Write-Host "All critical items passed."
