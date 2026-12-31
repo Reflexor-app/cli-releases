@@ -18,7 +18,7 @@ All six targets are published. Windows ARM64, Linux ARM64 and macOS Intel are av
 
 ## Downloads
 
-The installers are not signed or notarized. macOS Gatekeeper and Windows SmartScreen warn on first open. On macOS, Control-click the package and choose Open. On Windows, choose More info, then Run anyway.
+The installers are not signed or notarized yet, so macOS and Windows will warn you the first time you open one. On macOS, try to open the package once, then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.
 
 Use the latest release for your platform:
 
@@ -45,6 +45,27 @@ ln -sf "$HOME/.local/reflexor-cli/reflexor" "$HOME/.local/bin/reflexor"
 
 Add `$HOME/.local/bin` to `PATH` if it is not already present.
 
+On Ubuntu or Debian you can install the `.deb` instead:
+
+```bash
+sudo apt install ./reflexor-cli-linux-x64.deb
+```
+
+## First use
+
+The CLI needs a model before it can answer anything. On first use it offers
+to download a small catalog model (about 468 MB for the smallest one) and
+waits for your confirmation. If you already run Ollama, it can use that
+instead. Nothing is downloaded without your confirmation.
+
+```bash
+reflexor doctor   # check the backend, the model and your workspace
+reflexor          # start an interactive session in the current directory
+reflexor chat "explain this error"   # one question, no tools
+```
+
+Run `reflexor --help` for the full command list.
+
 ## Windows prerequisite
 
 The Windows installer requires the Microsoft Visual C++ 2015–2022
@@ -53,12 +74,20 @@ missing and does not copy system DLLs.
 
 ## Verification
 
-Download `SHA256SUMS` from the same release and verify the artifact before
-installation:
+Download `SHA256SUMS` from the same release. It lists every artifact, so
+check only the file you downloaded:
 
 ```bash
-sha256sum --check SHA256SUMS
+# Linux
+grep reflexor-cli-linux-x64.tar.gz SHA256SUMS | sha256sum --check -
+# macOS
+grep reflexor-cli-darwin-arm64.pkg SHA256SUMS | shasum -a 256 --check -
+# Windows PowerShell
+Get-FileHash .\reflexor-cli-windows-x64-setup.exe -Algorithm SHA256
 ```
+
+On Windows, compare the printed hash with the matching line in
+`SHA256SUMS` yourself.
 
 ## Feedback and issues
 
