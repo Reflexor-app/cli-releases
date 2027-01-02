@@ -16,6 +16,10 @@ All six targets are published. Windows ARM64, Linux ARM64 and macOS Intel are av
 - Ubuntu/Debian Linux ARM64 — `reflexor-cli-linux-arm64.deb`
 - Other Linux ARM64 — `reflexor-cli-linux-arm64.tar.gz`
 
+Each release also has portable archives with no installer:
+`reflexor-cli-windows-x64.zip`, `reflexor-cli-windows-arm64.zip`,
+`reflexor-cli-darwin-arm64.tar.gz` and `reflexor-cli-darwin-x64.tar.gz`.
+
 ## Downloads
 
 The installers are not signed or notarized yet, so macOS and Windows will warn you the first time you open one. On macOS, try to open the package once, then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.
@@ -25,7 +29,7 @@ Use the latest release for your platform:
 - [Windows x64 setup](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-windows-x64-setup.exe)
 - [Windows ARM64 setup](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-windows-arm64-setup.exe)
 - [Ubuntu/Debian Linux x64](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.deb)
-- [Other Linux x64 archive](https://github.com/Reflexor-app/cli-releases/latest/download/reflexor-cli-linux-x64.tar.gz)
+- [Other Linux x64 archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.tar.gz)
 - [macOS Apple Silicon package](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-arm64.pkg)
 - [macOS Intel package](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-x64.pkg)
 - [Ubuntu/Debian Linux ARM64](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-arm64.deb)
