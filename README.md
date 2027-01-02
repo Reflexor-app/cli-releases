@@ -11,18 +11,17 @@ All six targets are published. Windows ARM64, Linux ARM64 and macOS Intel are av
 - Windows 10/11 ARM64 — `reflexor-cli-windows-arm64-setup.exe`
 - Ubuntu/Debian Linux x64 — `reflexor-cli-linux-x64.deb`
 - Other Linux x64 — `reflexor-cli-linux-x64.tar.gz`
-- macOS Apple Silicon — `reflexor-cli-darwin-arm64.pkg`
-- macOS Intel — `reflexor-cli-darwin-x64.pkg`
+- macOS Apple Silicon — `reflexor-cli-darwin-arm64.tar.gz`
+- macOS Intel — `reflexor-cli-darwin-x64.tar.gz`
 - Ubuntu/Debian Linux ARM64 — `reflexor-cli-linux-arm64.deb`
 - Other Linux ARM64 — `reflexor-cli-linux-arm64.tar.gz`
 
-Each release also has portable archives with no installer:
-`reflexor-cli-windows-x64.zip`, `reflexor-cli-windows-arm64.zip`,
-`reflexor-cli-darwin-arm64.tar.gz` and `reflexor-cli-darwin-x64.tar.gz`.
+Each release also has portable Windows archives with no installer:
+`reflexor-cli-windows-x64.zip` and `reflexor-cli-windows-arm64.zip`.
 
 ## Downloads
 
-The installers are not signed or notarized yet, so macOS and Windows will warn you the first time you open one. On macOS, try to open the package once, then go to System Settings, Privacy & Security, and choose Open Anyway. On Windows, choose More info, then Run anyway.
+The Windows installers are not signed yet, so Windows will warn you the first time you open one: choose More info, then Run anyway. If macOS blocks the CLI, go to System Settings, Privacy & Security, and choose Open Anyway.
 
 Use the latest release for your platform:
 
@@ -30,12 +29,24 @@ Use the latest release for your platform:
 - [Windows ARM64 setup](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-windows-arm64-setup.exe)
 - [Ubuntu/Debian Linux x64](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.deb)
 - [Other Linux x64 archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-x64.tar.gz)
-- [macOS Apple Silicon package](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-arm64.pkg)
-- [macOS Intel package](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-x64.pkg)
+- [macOS Apple Silicon archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-arm64.tar.gz)
+- [macOS Intel archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-darwin-x64.tar.gz)
 - [Ubuntu/Debian Linux ARM64](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-arm64.deb)
 - [Other Linux ARM64 archive](https://github.com/Reflexor-app/cli-releases/releases/latest/download/reflexor-cli-linux-arm64.tar.gz)
 
 Every release also includes `SHA256SUMS` and `release-manifest.json`.
+
+## macOS installation
+
+In Terminal, go to the folder with the download and run the commands below. On
+an Intel Mac, use `reflexor-cli-darwin-x64.tar.gz`. They install to the same
+place the older `.pkg` used, so they also update that install.
+
+```bash
+sudo mkdir -p /usr/local/lib/reflexor-cli /usr/local/bin
+sudo tar -xzof reflexor-cli-darwin-arm64.tar.gz -C /usr/local/lib/reflexor-cli
+sudo ln -sf ../lib/reflexor-cli/reflexor /usr/local/bin/reflexor
+```
 
 ## Linux archive installation
 
@@ -85,7 +96,7 @@ check only the file you downloaded:
 # Linux
 grep reflexor-cli-linux-x64.tar.gz SHA256SUMS | sha256sum --check -
 # macOS
-grep reflexor-cli-darwin-arm64.pkg SHA256SUMS | shasum -a 256 --check -
+grep reflexor-cli-darwin-arm64.tar.gz SHA256SUMS | shasum -a 256 --check -
 # Windows PowerShell
 Get-FileHash .\reflexor-cli-windows-x64-setup.exe -Algorithm SHA256
 ```
