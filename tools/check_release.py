@@ -11,11 +11,14 @@ Checks, with the Python standard library only:
      sha256 digest GitHub reports for that asset.
   4. release-manifest.json (and update-feed.json, when published) agree with
      SHA256SUMS and point only at assets that exist.
+  5. sbom.json, when published, is a CycloneDX JSON document; if SHA256SUMS
+     lists it, its hash matches both the file and the GitHub digest.
 
 Usage: check_release.py OWNER/REPO [README.md]
 Set GITHUB_TOKEN to avoid the unauthenticated rate limit.
 Exit code 0 = all checks passed, 1 = at least one failure.
 """
+import hashlib
 import json
 import os
 import re
@@ -23,7 +26,7 @@ import sys
 import urllib.request
 
 API = "https://api.github.com"
-META = {"SHA256SUMS", "release-manifest.json", "update-feed.json"}
+META = {"SHA256SUMS", "release-manifest.json", "update-feed.json", "sbom.json"}
 
 
 def http_get(url, accept="application/vnd.github+json"):
@@ -134,6 +137,27 @@ def main():
         if extra:
             warnings.append("SHA256SUMS lists files that are not release assets "
                             f"(harmless, but confusing for grep checks): {len(extra)} e.g. {extra[0]}")
+
+    if "sbom.json" in assets:
+        sbom = assets["sbom.json"]
+        data = http_get(f"{API}/repos/{repo}/releases/assets/{sbom['id']}",
+                        accept="application/octet-stream")
+        try:
+            doc = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
+            errors.append(f"sbom.json is not valid JSON: {exc}")
+        else:
+            if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
+                errors.append('sbom.json does not have bomFormat "CycloneDX"')
+        if "sbom.json" in sums:
+            actual = hashlib.sha256(data).hexdigest()
+            if actual != sums["sbom.json"]:
+                errors.append(f"sbom.json: SHA256SUMS says {sums['sbom.json']}, file hashes to {actual}")
+            digest = (sbom.get("digest") or "").removeprefix("sha256:").lower()
+            if digest and digest != sums["sbom.json"]:
+                errors.append(f"sbom.json: SHA256SUMS says {sums['sbom.json']}, GitHub digest is {digest}")
+        elif "SHA256SUMS" in assets:
+            warnings.append("sbom.json is not listed in SHA256SUMS, so its hash is not checked")
 
     for meta in ("release-manifest.json", "update-feed.json"):
         if meta not in assets:
